@@ -15,10 +15,9 @@ import asyncio
 import logging
 import os
 import tempfile
-import uuid
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone
-from typing import Any
+from collections.abc import Iterator
+from contextlib import asynccontextmanager, contextmanager
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,7 +33,7 @@ from backend.career_tools import (
 )
 from backend.config import Settings, configure_logging, get_settings
 from backend.errors import CareerAdvisorError, safe_error_message
-from backend.llm_providers import ChatMessage, GeminiProvider, LLMProvider, create_llm_provider
+from backend.llm_providers import ChatMessage, LLMProvider, create_llm_provider
 from backend.rag_pipeline import build_vector_store, load_existing_vector_store
 from backend.rag_service import RagService
 from backend.resume_pipeline import extract_resume_text
@@ -42,9 +41,8 @@ from backend.tracing import configure_langsmith
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Global State Container
-# ---------------------------------------------------------------------------
+CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
+UploadedFile = Annotated[UploadFile, File(...)]
 
 
 class AppState:
@@ -53,11 +51,9 @@ class AppState:
     llm: LLMProvider | None = None
     document_loaded: bool = False
     document_name: str | None = None
-    search_history: list[dict[str, Any]] = []
 
 
 state = AppState()
-state.search_history = []
 
 
 @asynccontextmanager
@@ -125,6 +121,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@contextmanager
+def _temp_upload_file(content: bytes, suffix: str) -> Iterator[str]:
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(content)
+        tmp_path = tmp.name
+    try:
+        yield tmp_path
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 
 def _require_service() -> tuple[Settings, RagService, LLMProvider]:
@@ -255,26 +263,25 @@ def get_status() -> dict[str, Any]:
 
 
 @app.get("/api/auth/me")
-def get_current_user_profile(user: AuthUser = Depends(get_current_user)) -> dict[str, Any]:
+def get_current_user_profile(user: CurrentUser) -> dict[str, Any]:
     """Return authenticated user profile and sync to Firestore."""
-    profile = firestore_db.upsert_user_profile(
+    return firestore_db.upsert_user_profile(
         uid=user.uid,
         email=user.email,
         display_name=user.display_name,
         photo_url=user.photo_url,
     )
-    return profile
 
 
 @app.get("/api/history", response_model=list[HistoryItem])
-def get_history(user: AuthUser = Depends(get_current_user)) -> list[HistoryItem]:
+def get_history(user: CurrentUser) -> list[HistoryItem]:
     """Retrieve search history items strictly belonging to the authenticated user."""
     items = firestore_db.get_user_history(user.uid)
     return [HistoryItem(**item) for item in items]
 
 
 @app.post("/api/history", response_model=HistoryItem)
-def add_history_item(payload: AddHistoryRequest, user: AuthUser = Depends(get_current_user)) -> HistoryItem:
+def add_history_item(payload: AddHistoryRequest, user: CurrentUser) -> HistoryItem:
     """Add a search history entry isolated to the authenticated user."""
     query = payload.query.strip()
     if not query:
@@ -284,7 +291,7 @@ def add_history_item(payload: AddHistoryRequest, user: AuthUser = Depends(get_cu
 
 
 @app.delete("/api/history/{item_id}")
-def delete_history_item(item_id: str, user: AuthUser = Depends(get_current_user)) -> dict[str, Any]:
+def delete_history_item(item_id: str, user: CurrentUser) -> dict[str, Any]:
     """Delete a history item belonging to the authenticated user."""
     success = firestore_db.delete_user_history_item(user.uid, item_id)
     if not success:
@@ -293,27 +300,27 @@ def delete_history_item(item_id: str, user: AuthUser = Depends(get_current_user)
 
 
 @app.delete("/api/history")
-def clear_all_history(user: AuthUser = Depends(get_current_user)) -> dict[str, Any]:
+def clear_all_history(user: CurrentUser) -> dict[str, Any]:
     """Clear all history for the authenticated user without affecting others."""
     firestore_db.clear_user_history(user.uid)
     return {"success": True, "message": "All history cleared."}
 
 
 @app.get("/api/chat/messages")
-def get_chat_messages(user: AuthUser = Depends(get_current_user)) -> list[dict[str, Any]]:
+def get_chat_messages(user: CurrentUser) -> list[dict[str, Any]]:
     """Retrieve current conversation messages for the authenticated user."""
     return firestore_db.get_user_conversation(user.uid)
 
 
 @app.post("/api/chat/clear")
-def clear_conversation(user: AuthUser = Depends(get_current_user)) -> dict[str, Any]:
+def clear_conversation(user: CurrentUser) -> dict[str, Any]:
     """Clear conversation session for the authenticated user."""
     firestore_db.clear_user_conversation(user.uid)
     return {"success": True, "message": "Conversation session cleared."}
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-def chat_endpoint(payload: ChatRequest, user: AuthUser = Depends(get_current_user)) -> ChatResponse:
+def chat_endpoint(payload: ChatRequest, user: CurrentUser) -> ChatResponse:
     """User-isolated RAG chat. Messages and queries are scoped exclusively to user.uid."""
     settings, service, _ = _require_service()
     try:
@@ -360,8 +367,8 @@ def chat_endpoint(payload: ChatRequest, user: AuthUser = Depends(get_current_use
 
 @app.post("/api/resume/upload")
 async def upload_resume(
-    file: UploadFile = File(...),
-    user: AuthUser = Depends(get_current_user),
+    file: UploadedFile,
+    user: CurrentUser,
 ) -> dict[str, Any]:
     """Upload and extract resume text for authenticated user."""
     settings = state.settings or get_settings()
@@ -369,11 +376,7 @@ async def upload_resume(
 
     try:
         content = await file.read()
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            tmp.write(content)
-            tmp_path = tmp.name
-
-        try:
+        with _temp_upload_file(content, suffix) as tmp_path:
             text = extract_resume_text(tmp_path, settings)
             firestore_db.save_user_resume_data(user.uid, file.filename or "resume.pdf", text)
             return {
@@ -381,9 +384,6 @@ async def upload_resume(
                 "text": text,
                 "size_bytes": len(content),
             }
-        finally:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
     except CareerAdvisorError as exc:
         raise HTTPException(status_code=400, detail=exc.user_message) from exc
     except Exception as exc:
@@ -393,7 +393,7 @@ async def upload_resume(
 @app.post("/api/resume/analyze", response_model=ResumeAnalysisResponse)
 def analyze_resume_endpoint(
     payload: ResumeAnalyzeRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: CurrentUser,
 ) -> ResumeAnalysisResponse:
     """Analyze resume and save analysis exclusively to user.uid."""
     settings = state.settings or get_settings()
@@ -431,7 +431,7 @@ def analyze_resume_endpoint(
 @app.post("/api/skill-gap", response_model=SkillGapResponse)
 def skill_gap_endpoint(
     payload: SkillGapRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: CurrentUser,
 ) -> SkillGapResponse:
     """Analyze skill gap and store under user.uid."""
     _, _, llm = _require_service()
@@ -460,7 +460,7 @@ def skill_gap_endpoint(
 @app.post("/api/roadmap", response_model=RoadmapResponse)
 def roadmap_endpoint(
     payload: RoadmapRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: CurrentUser,
 ) -> RoadmapResponse:
     """Generate roadmap and store under user.uid."""
     _, _, llm = _require_service()
@@ -501,7 +501,7 @@ def roadmap_endpoint(
 @app.post("/api/jobs/search", response_model=list[JobItem])
 def search_jobs_endpoint(
     payload: JobSearchRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: CurrentUser,
 ) -> list[JobItem]:
     """Search jobs for authenticated user."""
     settings, _, _ = _require_service()
@@ -535,8 +535,8 @@ def search_jobs_endpoint(
 
 @app.post("/api/documents/upload")
 async def upload_document(
-    file: UploadFile = File(...),
-    user: AuthUser = Depends(get_current_user),
+    file: UploadedFile,
+    user: CurrentUser,
 ) -> dict[str, Any]:
     """Upload reference PDF document for knowledge base indexing."""
     settings, service, _ = _require_service()
@@ -546,11 +546,7 @@ async def upload_document(
 
     try:
         content = await file.read()
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
-            tmp.write(content)
-            tmp_path = tmp.name
-
-        try:
+        with _temp_upload_file(content, ".pdf") as tmp_path:
             vectorstore = build_vector_store(tmp_path, settings)
             service.set_vectorstore(vectorstore)
             state.document_loaded = True
@@ -560,9 +556,6 @@ async def upload_document(
                 "filename": file.filename,
                 "message": "Document indexed successfully into vector store.",
             }
-        finally:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
     except CareerAdvisorError as exc:
         raise HTTPException(status_code=400, detail=exc.user_message) from exc
     except Exception as exc:
@@ -570,12 +563,12 @@ async def upload_document(
 
 
 @app.get("/api/user-data/latest")
-def get_user_latest_data(user: AuthUser = Depends(get_current_user)) -> dict[str, Any]:
+def get_user_latest_data(user: CurrentUser) -> dict[str, Any]:
     """Retrieve the latest saved resume, skill gap, and roadmap data for the user."""
     return {
         "resume": firestore_db.get_user_resume_data(user.uid),
-        "skill_gap": firestore_db._get_local_user_bucket(user.uid).get("skill_gap"),
-        "roadmap": firestore_db._get_local_user_bucket(user.uid).get("roadmap"),
+        "skill_gap": firestore_db.get_user_skill_gap(user.uid),
+        "roadmap": firestore_db.get_user_roadmap(user.uid),
     }
 
 
