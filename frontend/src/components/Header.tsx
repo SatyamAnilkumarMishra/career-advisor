@@ -1,5 +1,5 @@
 import React from 'react';
-import { Brain, Menu, LogOut, User as UserIcon } from 'lucide-react';
+import { Brain, Menu, LogOut } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 interface HeaderProps {
