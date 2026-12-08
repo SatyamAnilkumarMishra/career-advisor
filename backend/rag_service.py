@@ -126,7 +126,7 @@ class RagService:
             "- DO NOT DEFAULT TO SOFTWARE OR CODING: Never assume or steer towards software engineering, programming (Python, JavaScript, etc.), Git/GitHub, LeetCode, or IT paradigms unless the user explicitly asks about software development, data science, or computing careers.\n"
             "- FIELD-AUTHENTIC CREDENTIALS & SKILLS: Ensure all advice, terminology, skills, and learning resources are native to the specific field in question (e.g., clinical credentials/NCLEX for healthcare; CPA/CFA for finance; FE/PE/CAD for physical engineering; SHRM for HR; Bar exam for law; HubSpot/Google Analytics for digital marketing; PMP for general project management).\n\n"
             "RESPONSE STYLE & FORMATTING RULES:\n"
-            "1. NO EMOJIS: Do NOT use emojis anywhere in responses (no decorative symbols or icons like 🎯, ✦, 📅, ✅, 🚀, etc.).\n"
+            "1. NO EMOJIS: Do NOT use emojis or decorative symbols anywhere in responses.\n"
             "2. DEFAULT TO PROSE: The response should primarily be well-written text — tables are used selectively for structured information.\n"
             "3. WHEN TO USE TABLES:\n"
             "   a. LEARNING RESOURCES: Whenever you suggest or recommend learning resources, courses, books, certifications, or tutorials, ALWAYS format them as a structured markdown table with columns such as Resource Name, Platform / Provider, Key Skills Covered, and Level / Type. The resources must be strictly relevant to the specific domain asked about.\n"
