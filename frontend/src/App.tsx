@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChatMessage,
@@ -37,6 +35,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   AlertCircle,
+  FileText,
 } from 'lucide-react';
 
 import { AuthProvider, useAuth, JUST_REGISTERED_STORAGE_KEY } from '@/context/AuthContext';
@@ -71,16 +70,6 @@ function getUserCachedHistory(userEmailOrUid?: string | null): HistoryItem[] {
     // No cache
   }
   return [];
-}
-
-const MAX_PROFILE_CHARS = 4000;
-
-function buildStudentProfile(resumeText: string): string {
-  const trimmed = resumeText.trim();
-  if (!trimmed) return '';
-  return trimmed.length > MAX_PROFILE_CHARS
-    ? `${trimmed.slice(0, MAX_PROFILE_CHARS)}\n…(resume truncated)`
-    : trimmed;
 }
 
 function createOptimisticHistoryItem(query: string): HistoryItem {
@@ -336,7 +325,7 @@ function HomeContent() {
     } catch (err: unknown) {
       const errorMsg: ChatMessage = {
         role: 'assistant',
-        content: `⚠️ **Error:** ${getErrorMessage(err, 'Failed to reach AI service.')}`,
+        content: `**Error:** ${getErrorMessage(err, 'Failed to reach AI service.')}`,
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
@@ -555,7 +544,7 @@ function HomeContent() {
                       >
                         {!isUser && (
                           <div className="chat-bubble-header">
-                            <span>✦ CareerAI</span>
+                            <span>CareerAI</span>
                           </div>
                         )}
                         <MarkdownRenderer content={msg.content} />
@@ -656,13 +645,16 @@ function HomeContent() {
                   }}
                   style={{ cursor: 'pointer' }}
                 >
-                  <div style={{ fontSize: '28px', marginBottom: '8px' }}>📄</div>
+                  <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'center', color: 'var(--primary-gold)' }}>
+                    <FileText size={28} />
+                  </div>
                   <div style={{ fontSize: '13.5px', color: 'var(--text-primary)' }}>
                     {isUploadingResume ? (
                       <span>Parsing your resume...</span>
                     ) : resumeFilename ? (
-                      <span style={{ color: 'var(--primary-gold)' }}>
-                        ✓ {resumeFilename} (Loaded and ready to analyze)
+                      <span style={{ color: 'var(--primary-gold)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <CheckCircle2 size={14} />
+                        {resumeFilename} (Loaded and ready to analyze)
                       </span>
                     ) : (
                       <>
@@ -773,7 +765,7 @@ function HomeContent() {
                         }}
                       >
                         <div style={{ color: 'var(--primary-gold)', fontWeight: 600, fontSize: '13px', marginBottom: '8px' }}>
-                          🚀 Growth Areas & Polish
+                          Growth Areas & Polish
                         </div>
                         <ul style={{ paddingLeft: '18px', fontSize: '12.5px', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           {resumeAnalysis.gaps_or_improvements.map((gap, i) => (
@@ -884,7 +876,7 @@ function HomeContent() {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
                       <div style={{ background: '#0E0E0D', padding: '12px', borderRadius: '8px', borderLeft: '3px solid #10b981' }}>
                         <div style={{ color: '#10b981', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
-                          ✓ Matched Skills ({skillGapResult.matched_skills.length})
+                          Matched Skills ({skillGapResult.matched_skills.length})
                         </div>
                         <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                           {skillGapResult.matched_skills.join(', ') || 'None'}
@@ -893,7 +885,7 @@ function HomeContent() {
 
                       <div style={{ background: '#0E0E0D', padding: '12px', borderRadius: '8px', borderLeft: '3px solid var(--primary-gold)' }}>
                         <div style={{ color: 'var(--primary-gold)', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
-                          🟡 Partial / Growing ({skillGapResult.partially_met_skills.length})
+                          Partial / Growing ({skillGapResult.partially_met_skills.length})
                         </div>
                         <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                           {skillGapResult.partially_met_skills.join(', ') || 'None'}
@@ -902,7 +894,7 @@ function HomeContent() {
 
                       <div style={{ background: '#0E0E0D', padding: '12px', borderRadius: '8px', borderLeft: '3px solid #ef4444' }}>
                         <div style={{ color: '#ef4444', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
-                          ❌ Missing Gaps ({skillGapResult.missing_skills.length})
+                          Missing Gaps ({skillGapResult.missing_skills.length})
                         </div>
                         <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                           {skillGapResult.missing_skills.join(', ') || 'None'}
@@ -1108,10 +1100,10 @@ function HomeContent() {
                       value={jobRegion}
                       onChange={(e) => setJobRegion(e.target.value)}
                     >
-                      <option value="all">🌐 All Focus Regions (India, US, Europe)</option>
-                      <option value="in">🇮🇳 India</option>
-                      <option value="us">🇺🇸 United States</option>
-                      <option value="eu">🇪🇺 European Countries (UK, Germany, France, NL...)</option>
+                      <option value="all">All Focus Regions (India, US, Europe)</option>
+                      <option value="in">India</option>
+                      <option value="us">United States</option>
+                      <option value="eu">European Countries (UK, Germany, France, NL...)</option>
                     </select>
                   </div>
 
@@ -1263,7 +1255,7 @@ function HomeContent() {
       {/* Toast Popup Notification */}
       {toastMessage && (
         <div className="toast-popup-gold">
-          <span style={{ color: 'var(--primary-gold)', marginRight: '6px' }}>✓</span>
+          <CheckCircle2 size={14} style={{ color: 'var(--primary-gold)', marginRight: '6px', verticalAlign: 'middle' }} />
           {toastMessage}
         </div>
       )}
