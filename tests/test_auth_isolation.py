@@ -10,10 +10,19 @@ Verifies that:
 """
 
 from unittest.mock import MagicMock
+
+import pytest
 from starlette.testclient import TestClient
 
 from backend.server import app, state
-import backend.firestore_db as firestore_db
+
+
+@pytest.fixture(autouse=True)
+def _isolated_dev_auth(monkeypatch):
+    monkeypatch.setenv("ENABLE_DEV_AUTH", "true")
+    monkeypatch.setattr("backend.auth._firebase_initialized", False)
+    monkeypatch.setattr("backend.auth.initialize_firebase_admin", lambda: False)
+    monkeypatch.setattr("backend.firestore_db.get_firestore_client", lambda: None)
 
 
 USER_A_TOKEN = "dev-token:user-alice:Alice Walker:alice@example.com"
