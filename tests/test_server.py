@@ -2,10 +2,19 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 from starlette.testclient import TestClient
 
 import backend.server as server
 from backend.server import app, state
+
+
+@pytest.fixture(autouse=True)
+def _isolated_dev_auth(monkeypatch):
+    monkeypatch.setenv("ENABLE_DEV_AUTH", "true")
+    monkeypatch.setattr("backend.auth._firebase_initialized", False)
+    monkeypatch.setattr("backend.auth.initialize_firebase_admin", lambda: False)
+    monkeypatch.setattr("backend.firestore_db.get_firestore_client", lambda: None)
 
 
 AUTH_HEADERS = {"Authorization": "Bearer dev-token:test-user:Test User:test@example.com"}
@@ -166,7 +175,7 @@ def _run_startup(*, existing_store, settings, doc_exists=True, build=None):
         server, "configure_logging"
     ), patch.object(server, "configure_langsmith"), patch.object(
         server, "create_llm_provider", return_value=MagicMock()
-    ), patch.object(server, "GeminiProvider"), patch.object(server, "RagService"), patch.object(
+    ), patch.object(server, "RagService"), patch.object(
         server, "load_existing_vector_store", return_value=existing_store
     ), patch.object(
         server, "build_vector_store", build
