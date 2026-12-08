@@ -11,11 +11,11 @@ import json
 import logging
 import os
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
+import firebase_admin
 from fastapi import HTTPException, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-import firebase_admin
 from firebase_admin import auth, credentials
 
 logger = logging.getLogger(__name__)
@@ -150,7 +150,7 @@ def verify_firebase_token(id_token: str) -> dict[str, Any]:
 
 
 async def get_current_user(
-    auth_credentials: HTTPAuthorizationCredentials | None = Security(security),
+    auth_credentials: Annotated[HTTPAuthorizationCredentials | None, Security(security)],
 ) -> AuthUser:
     """FastAPI dependency to authenticate requests and return the current user.
 
