@@ -14,7 +14,6 @@ Includes seamless local fallback caching for offline development and test enviro
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -313,19 +312,32 @@ def save_user_resume_data(
     bucket["resume"] = data
 
 
-def get_user_resume_data(uid: str) -> dict[str, Any] | None:
-    """Get latest uploaded resume data for uid."""
+def _get_latest_user_doc(uid: str, collection_name: str, local_key: str) -> dict[str, Any] | None:
     db = get_firestore_client()
     if db:
         try:
-            doc = db.collection("users").document(uid).collection("resume").document("latest").get()
+            doc = db.collection("users").document(uid).collection(collection_name).document("latest").get()
             if doc.exists:
                 return doc.to_dict()
         except Exception as exc:
-            logger.error("Firestore get_user_resume_data error for %s: %s", uid, exc)
+            logger.error("Firestore %s read error for %s: %s", collection_name, uid, exc)
 
-    bucket = _get_local_user_bucket(uid)
-    return bucket.get("resume")
+    return _get_local_user_bucket(uid).get(local_key)
+
+
+def get_user_resume_data(uid: str) -> dict[str, Any] | None:
+    """Get latest uploaded resume data for uid."""
+    return _get_latest_user_doc(uid, "resume", "resume")
+
+
+def get_user_skill_gap(uid: str) -> dict[str, Any] | None:
+    """Get latest skill gap analysis for uid."""
+    return _get_latest_user_doc(uid, "skill_gap", "skill_gap")
+
+
+def get_user_roadmap(uid: str) -> dict[str, Any] | None:
+    """Get latest learning roadmap for uid."""
+    return _get_latest_user_doc(uid, "roadmap", "roadmap")
 
 
 def save_user_skill_gap(uid: str, target_role: str, skills: list[str], result: dict[str, Any]) -> None:
