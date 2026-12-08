@@ -55,8 +55,8 @@ def check_env() -> bool:
 
 def run_api(host: str = "127.0.0.1", port: int = 8000, reload: bool = True) -> None:
     print("=" * 60)
-    print("🚀 Career Advisor AI Platform")
-    print(f"👉 Web App & API: http://{host}:{port}")
+    print("Career Advisor AI Platform")
+    print(f"Web App & API: http://{host}:{port}")
     print("=" * 60)
     try:
         cmd = [
@@ -76,7 +76,7 @@ def run_api(host: str = "127.0.0.1", port: int = 8000, reload: bool = True) -> N
         print(f"[X] Failed to start server: {exc}")
         sys.exit(1)
     except KeyboardInterrupt:
-        print("\n👋 Server stopped")
+        print("\nServer stopped")
 
 
 def run_mcp() -> None:
