@@ -40,4 +40,4 @@ services:
         destination: /index.html
     envVars:
       - key: NEXT_PUBLIC_API_URL
-        value: https://career-advisor-api.onrender.com
+        value: https://career-advisor-api-8tyf.onrender.com
